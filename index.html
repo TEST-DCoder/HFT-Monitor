@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>HFT Market Surveillance Agent</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0a0e1a;
+      color: #e0e6f0;
+      font-family: 'Courier New', monospace;
+      min-height: 100vh;
+    }
+
+    header {
+      background: linear-gradient(90deg, #0d1b2a, #1a2f4a);
+      border-bottom: 2px solid #00d4ff;
+      padding: 16px 30px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    header h1 {
+      font-size: 1.3rem;
+      color: #00d4ff;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+
+    .live-badge {
+      background: #ff003c;
+      color: white;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      font-weight: bold;
+      animation: blink 1s infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    /* ── ATTACK BANNER ── */
+    #attack-banner {
+      display: none;
+      background: linear-gradient(90deg, #ff003c, #ff6600);
+      color: white;
+      text-align: center;
+      padding: 10px;
+      font-size: 0.85rem;
+      font-weight: bold;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      animation: flashBanner 0.6s infinite alternate;
+      z-index: 999;
+    }
+
+    @keyframes flashBanner {
+      from { background: linear-gradient(90deg, #ff003c, #ff6600); }
+      to   { background: linear-gradient(90deg, #cc0030, #cc4400); }
+    }
+
+    .prices-bar {
+      display: flex;
+      gap: 12px;
+      padding: 10px 30px;
+      background: #080c16;
+      border-bottom: 1px solid #1e2d40;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .price-chip {
+      background: #111827;
+      border: 1px solid #1e3a5f;
+      border-radius: 8px;
+      padding: 6px 14px;
+      font-size: 0.72rem;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .price-chip .sym { color: #00d4ff; font-weight: bold; }
+    .price-chip .val { color: #00ff99; }
+
+    .stats-bar {
+      display: flex;
+      gap: 16px;
+      padding: 16px 30px;
+      background: #0d1320;
+      border-bottom: 1px solid #1e2d40;
+      flex-wrap: wrap;
+    }
+
+    .stat-card {
+      background: #111827;
+      border: 1px solid #1e3a5f;
+      border-radius: 10px;
+      padding: 12px 20px;
+      min-width: 140px;
+      flex: 1;
+    }
+
+    .stat-card .label {
+      font-size: 0.65rem;
+      color: #5a7a9a;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 6px;
+    }
+
+    .stat-card .value {
+      font-size: 1.6rem;
+      font-weight: bold;
+      color: #00d4ff;
+    }
+
+    .stat-card.red    .value { color: #ff4466; }
+    .stat-card.yellow .value { color: #ffd700; }
+    .stat-card.green  .value { color: #00ff99; }
+    .stat-card.purple .value { color: #cc88ff; }
+
+    .action-bar {
+      display: flex;
+      gap: 12px;
+      padding: 14px 30px;
+      background: #0a0e1a;
+      border-bottom: 1px solid #1e2d40;
+      align-items: center;
+    }
+
+    .btn {
+      padding: 10px 22px;
+      border-radius: 8px;
+      border: none;
+      font-family: 'Courier New', monospace;
+      font-size: 0.78rem;
+      font-weight: bold;
+      cursor: pointer;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      transition: all 0.2s;
+    }
+
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-attack {
+      background: linear-gradient(90deg, #ff003c, #ff4466);
+      color: white;
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 #ff003c44; }
+      50%       { box-shadow: 0 0 0 8px #ff003c00; }
+    }
+
+    .btn-attack:hover:not(:disabled) { transform: scale(1.05); }
+
+    .btn-export {
+      background: #111827;
+      color: #00ff99;
+      border: 1px solid #00ff9944;
+    }
+
+    .btn-export:hover { background: #00ff9911; }
+
+    #demo-status {
+      font-size: 0.72rem;
+      color: #ff4466;
+      letter-spacing: 1px;
+      display: none;
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      padding: 20px 30px;
+    }
+
+    .panel {
+      background: #111827;
+      border: 1px solid #1e3a5f;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 12px 18px;
+      background: #0d1b2e;
+      border-bottom: 1px solid #1e3a5f;
+      font-size: 0.75rem;
+      color: #00d4ff;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #00d4ff;
+      animation: blink 1.5s infinite;
+    }
+
+    .dot.red   { background: #ff4466; }
+    .dot.green { background: #00ff99; }
+
+    .panel-body {
+      padding: 12px;
+      max-height: 280px;
+      overflow-y: auto;
+    }
+
+    .panel-body::-webkit-scrollbar { width: 4px; }
+    .panel-body::-webkit-scrollbar-track { background: #0a0e1a; }
+    .panel-body::-webkit-scrollbar-thumb { background: #1e3a5f; border-radius: 4px; }
+
+    .alert-card {
+      background: #0d1b2e;
+      border-left: 4px solid #ff4466;
+      border-radius: 6px;
+      padding: 10px 14px;
+      margin-bottom: 10px;
+      animation: slideIn 0.4s ease;
+    }
+
+    .alert-card.HIGH     { border-left-color: #ffd700; }
+    .alert-card.CRITICAL { border-left-color: #ff4466; }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(-10px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    .alert-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .scheme-badge {
+      font-size: 0.7rem;
+      font-weight: bold;
+      padding: 3px 10px;
+      border-radius: 20px;
+      background: #ff003c22;
+      color: #ff4466;
+      border: 1px solid #ff446644;
+    }
+
+    .scheme-badge.WASH  { background: #ffd70022; color: #ffd700; border-color: #ffd70044; }
+    .scheme-badge.LAYER { background: #aa44ff22; color: #cc88ff; border-color: #cc88ff44; }
+
+    .alert-time { font-size: 0.65rem; color: #5a7a9a; }
+
+    .alert-reasoning {
+      font-size: 0.72rem;
+      color: #a0b4c8;
+      line-height: 1.5;
+      margin-top: 4px;
+    }
+
+    .alert-meta {
+      display: flex;
+      gap: 12px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+
+    .alert-meta span { font-size: 0.65rem; color: #5a7a9a; }
+    .alert-meta span b { color: #00d4ff; }
+
+    .tick-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 8px;
+      border-bottom: 1px solid #1a2535;
+      font-size: 0.68rem;
+      animation: fadeIn 0.3s ease;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+
+    .tick-row:hover { background: #0d1b2e; }
+
+    .tick-action { padding: 2px 8px; border-radius: 4px; font-size: 0.62rem; font-weight: bold; }
+    .tick-action.PLACE   { background: #00ff9922; color: #00ff99; }
+    .tick-action.CANCEL  { background: #ff446622; color: #ff4466; }
+    .tick-action.EXECUTE { background: #ffd70022; color: #ffd700; }
+
+    .tick-flag {
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 0.6rem;
+      font-weight: bold;
+      background: #ff003c33;
+      color: #ff4466;
+    }
+
+    .audit-table { width: 100%; border-collapse: collapse; font-size: 0.65rem; }
+
+    .audit-table th {
+      background: #0a1220;
+      color: #5a7a9a;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      padding: 8px 10px;
+      text-align: left;
+      border-bottom: 1px solid #1e3a5f;
+      position: sticky;
+      top: 0;
+    }
+
+    .audit-table td {
+      padding: 7px 10px;
+      border-bottom: 1px solid #0d1b2e;
+      color: #a0b4c8;
+    }
+
+    .audit-table tr:hover td { background: #0d1b2e; }
+
+    .status-badge {
+      background: #ff003c22;
+      color: #ff4466;
+      border: 1px solid #ff446644;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-size: 0.6rem;
+      font-weight: bold;
+    }
+
+    .agent-line {
+      font-size: 0.7rem;
+      color: #00ff99;
+      padding: 5px 8px;
+      border-bottom: 1px solid #0d1b2e;
+      animation: fadeIn 0.3s ease;
+    }
+
+    .agent-line .ts { color: #5a7a9a; margin-right: 8px; }
+
+    /* ── CHART PANEL ── */
+    .chart-panel {
+      grid-column: 1 / -1;
+      background: #111827;
+      border: 1px solid #1e3a5f;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .chart-header {
+      padding: 12px 18px;
+      background: #0d1b2e;
+      border-bottom: 1px solid #1e3a5f;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .chart-header-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.75rem;
+      color: #00d4ff;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+
+    .chart-legend {
+      display: flex;
+      gap: 16px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.65rem;
+      color: #a0b4c8;
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+
+    .chart-body { padding: 16px; height: 220px; }
+
+    .empty-state {
+      text-align: center;
+      color: #2a4060;
+      font-size: 0.75rem;
+      padding: 30px;
+    }
+
+    .attack-flash { animation: flashRed 0.5s ease; }
+
+    @keyframes flashRed {
+      0%   { background: #ff003c55; border-color: #ff003c; }
+      100% { background: #111827;   border-color: #1e3a5f; }
+    }
+
+    /* full-screen red flash overlay */
+    #screen-flash {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      background: #ff003c;
+      opacity: 0;
+      z-index: 9999;
+      transition: opacity 0.1s;
+    }
+  </style>
+</head>
+<body>
+
+<!-- full-screen flash overlay for demo -->
+<div id="screen-flash"></div>
+
+<!-- ATTACK BANNER -->
+<div id="attack-banner">
+  ⚠ COORDINATED MARKET MANIPULATION ATTACK DETECTED — REGULATORY ALERT TRIGGERED ⚠
+</div>
+
+<header>
+  <h1>⚡ HFT Market Surveillance Agent</h1>
+  <div style="display:flex; align-items:center; gap:16px;">
+    <span style="font-size:0.75rem; color:#5a7a9a;" id="clock">--:--:--</span>
+    <div class="live-badge">● LIVE</div>
+  </div>
+</header>
+
+<!-- LIVE PRICES BAR -->
+<div class="prices-bar">
+  <span style="font-size:0.65rem; color:#5a7a9a; text-transform:uppercase; letter-spacing:1px;">Live Prices:</span>
+  <div class="price-chip"><span class="sym">AAPL</span><span class="val" id="p-AAPL">--</span></div>
+  <div class="price-chip"><span class="sym">TSLA</span><span class="val" id="p-TSLA">--</span></div>
+  <div class="price-chip"><span class="sym">GOOGL</span><span class="val" id="p-GOOGL">--</span></div>
+  <div class="price-chip"><span class="sym">MSFT</span><span class="val" id="p-MSFT">--</span></div>
+  <div class="price-chip"><span class="sym">AMZN</span><span class="val" id="p-AMZN">--</span></div>
+</div>
+
+<!-- STATS -->
+<div class="stats-bar">
+  <div class="stat-card red">
+    <div class="label">Total Alerts</div>
+    <div class="value" id="stat-total">0</div>
+  </div>
+  <div class="stat-card red">
+    <div class="label">Spoofing</div>
+    <div class="value" id="stat-spoof">0</div>
+  </div>
+  <div class="stat-card yellow">
+    <div class="label">Wash Trading</div>
+    <div class="value" id="stat-wash">0</div>
+  </div>
+  <div class="stat-card purple">
+    <div class="label">Layering</div>
+    <div class="value" id="stat-layer">0</div>
+  </div>
+  <div class="stat-card green">
+    <div class="label">Ticks Processed</div>
+    <div class="value" id="stat-ticks">0</div>
+  </div>
+</div>
+
+<!-- ACTION BUTTONS -->
+<div class="action-bar">
+  <button class="btn btn-attack" id="demo-btn" onclick="triggerDemoAttack()">🚨 Demo Attack</button>
+  <button class="btn btn-export" onclick="exportAudit()">⬇ Export Audit Trail (CSV)</button>
+  <span id="demo-status">● ATTACK IN PROGRESS...</span>
+</div>
+
+<div class="main-grid">
+
+  <!-- CHART — full width, 3 datasets -->
+  <div class="chart-panel">
+    <div class="chart-header">
+      <div class="chart-header-left">
+        <div class="dot"></div> Alert Frequency — Per Scheme (Live)
+      </div>
+      <div class="chart-legend">
+        <div class="legend-item">
+          <div class="legend-dot" style="background:#ff4466"></div> Spoofing
+        </div>
+        <div class="legend-item">
+          <div class="legend-dot" style="background:#ffd700"></div> Wash Trading
+        </div>
+        <div class="legend-item">
+          <div class="legend-dot" style="background:#cc88ff"></div> Layering
+        </div>
+      </div>
+    </div>
+    <div class="chart-body">
+      <canvas id="alertChart"></canvas>
+    </div>
+  </div>
+
+  <!-- ALERTS -->
+  <div class="panel" id="alerts-panel">
+    <div class="panel-header"><div class="dot red"></div> Agent Alerts</div>
+    <div class="panel-body" id="alerts-container">
+      <div class="empty-state">Waiting for agent analysis...</div>
+    </div>
+  </div>
+
+  <!-- TICK FEED -->
+  <div class="panel">
+    <div class="panel-header"><div class="dot"></div> Live Order Feed</div>
+    <div class="panel-body" id="tick-container">
+      <div class="empty-state">Streaming tick data...</div>
+    </div>
+  </div>
+
+  <!-- AGENT LOG -->
+  <div class="panel">
+    <div class="panel-header"><div class="dot green"></div> Agent Reasoning Log</div>
+    <div class="panel-body" id="agent-log-container">
+      <div class="empty-state">Agent initializing...</div>
+    </div>
+  </div>
+
+  <!-- AUDIT TRAIL -->
+  <div class="panel">
+    <div class="panel-header"><div class="dot red"></div> Regulatory Audit Trail</div>
+    <div class="panel-body" id="audit-container">
+      <div class="empty-state">No flagged events yet...</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // ── Clock ──
+  setInterval(() => {
+    document.getElementById("clock").textContent = new Date().toLocaleTimeString();
+  }, 1000);
+
+  // ── Chart — 3 separate scheme datasets ──
+  const chartLabels = [];
+  const spoofData   = [];
+  const washData    = [];
+  const layerData   = [];
+
+  // Track previous counts to plot deltas (new alerts per tick)
+  let prevCounts = { SPOOFING: 0, "WASH TRADING": 0, LAYERING: 0 };
+
+  const ctx = document.getElementById("alertChart").getContext("2d");
+  const alertChart = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: chartLabels,
+      datasets: [
+        {
+          label: "Spoofing",
+          data: spoofData,
+          borderColor: "#ff4466",
+          backgroundColor: "rgba(255,68,102,0.08)",
+          borderWidth: 2,
+          fill: true,
+          tension: 0.4,
+          pointRadius: 3,
+          pointBackgroundColor: "#ff4466"
+        },
+        {
+          label: "Wash Trading",
+          data: washData,
+          borderColor: "#ffd700",
+          backgroundColor: "rgba(255,215,0,0.06)",
+          borderWidth: 2,
+          fill: true,
+          tension: 0.4,
+          pointRadius: 3,
+          pointBackgroundColor: "#ffd700"
+        },
+        {
+          label: "Layering",
+          data: layerData,
+          borderColor: "#cc88ff",
+          backgroundColor: "rgba(204,136,255,0.06)",
+          borderWidth: 2,
+          fill: true,
+          tension: 0.4,
+          pointRadius: 3,
+          pointBackgroundColor: "#cc88ff"
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 300 },
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: "#0d1b2e",
+          borderColor: "#1e3a5f",
+          borderWidth: 1,
+          titleColor: "#00d4ff",
+          bodyColor: "#a0b4c8",
+          titleFont: { family: "Courier New", size: 11 },
+          bodyFont:  { family: "Courier New", size: 10 }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: "#5a7a9a", font: { size: 9 }, maxTicksLimit: 10 },
+          grid:  { color: "#1e2d40" }
+        },
+        y: {
+          ticks: { color: "#5a7a9a", font: { size: 9 }, stepSize: 1 },
+          grid:  { color: "#1e2d40" },
+          beginAtZero: true
+        }
+      }
+    }
+  });
+
+  function pushChartPoint(schemes) {
+    const now = new Date().toLocaleTimeString("en-US", { hour12: false });
+    if (chartLabels.length > 30) {
+      chartLabels.shift();
+      spoofData.shift();
+      washData.shift();
+      layerData.shift();
+    }
+    chartLabels.push(now);
+    // plot cumulative totals (easy to read as growing curves)
+    spoofData.push(schemes["SPOOFING"]    || 0);
+    washData.push(schemes["WASH TRADING"] || 0);
+    layerData.push(schemes["LAYERING"]    || 0);
+    alertChart.update();
+  }
+
+  // ── Fetch stats + prices ──
+  async function fetchStats() {
+    try {
+      const res  = await fetch("/api/stats");
+      const data = await res.json();
+      document.getElementById("stat-total").textContent = data.total_alerts;
+      document.getElementById("stat-spoof").textContent = data.schemes["SPOOFING"]      || 0;
+      document.getElementById("stat-wash").textContent  = data.schemes["WASH TRADING"]  || 0;
+      document.getElementById("stat-layer").textContent = data.schemes["LAYERING"]      || 0;
+      document.getElementById("stat-ticks").textContent = data.ticks_processed;
+
+      if (data.live_prices) {
+        for (const [sym, price] of Object.entries(data.live_prices)) {
+          const el = document.getElementById("p-" + sym);
+          if (el) el.textContent = "$" + price.toFixed(2);
+        }
+      }
+      pushChartPoint(data.schemes);
+    } catch(e) {}
+  }
+
+  // ── Fetch alerts ──
+  async function fetchAlerts() {
+    try {
+      const res  = await fetch("/api/alerts");
+      const data = await res.json();
+      const container = document.getElementById("alerts-container");
+      if (!data.length) return;
+      container.innerHTML = "";
+      [...data].reverse().forEach(alert => {
+        const schemeClass = alert.scheme.includes("WASH")  ? "WASH"
+                          : alert.scheme.includes("LAYER") ? "LAYER" : "";
+        const div = document.createElement("div");
+        div.className = `alert-card ${alert.severity}`;
+        div.innerHTML = `
+          <div class="alert-top">
+            <span class="scheme-badge ${schemeClass}">🚨 ${alert.scheme}</span>
+            <span class="alert-time">${alert.timestamp}</span>
+          </div>
+          <div class="alert-reasoning">${alert.reasoning}</div>
+          <div class="alert-meta">
+            <span><b>Trader:</b> ${alert.trader}</span>
+            <span><b>Asset:</b> ${alert.asset}</span>
+            <span><b>Exchange:</b> ${alert.exchange}</span>
+            <span><b>Confidence:</b> ${alert.confidence}%</span>
+          </div>`;
+        container.appendChild(div);
+      });
+    } catch(e) {}
+  }
+
+  // ── Fetch ticks ──
+  async function fetchTicks() {
+    try {
+      const res  = await fetch("/api/ticks");
+      const data = await res.json();
+      const container = document.getElementById("tick-container");
+      if (!data.length) return;
+      container.innerHTML = "";
+      [...data].reverse().forEach(tick => {
+        const div = document.createElement("div");
+        div.className = "tick-row";
+        div.innerHTML = `
+          <span style="color:#5a7a9a">${tick.timestamp}</span>
+          <span style="color:#00d4ff">${tick.trader}</span>
+          <span style="color:#e0e6f0">${tick.asset}</span>
+          <span style="color:#a0b4c8">${tick.exchange}</span>
+          <span style="color:#ffd700">${tick.type}</span>
+          <span style="color:#a0b4c8">${Number(tick.quantity).toLocaleString()}</span>
+          <span style="color:#00ff99">$${tick.price}</span>
+          <span class="tick-action ${tick.action}">${tick.action}</span>
+          ${tick.flag ? `<span class="tick-flag">⚠ ${tick.flag}</span>` : ""}`;
+        container.appendChild(div);
+      });
+    } catch(e) {}
+  }
+
+  // ── Fetch agent log ──
+  async function fetchAgentLog() {
+    try {
+      const res  = await fetch("/api/agent-log");
+      const data = await res.json();
+      const container = document.getElementById("agent-log-container");
+      if (!data.length) return;
+      container.innerHTML = "";
+      [...data].reverse().forEach(log => {
+        const div = document.createElement("div");
+        div.className = "agent-line";
+        div.innerHTML = `<span class="ts">${log.timestamp}</span>${log.message}`;
+        container.appendChild(div);
+      });
+    } catch(e) {}
+  }
+
+  // ── Fetch audit trail ──
+  async function fetchAudit() {
+    try {
+      const res  = await fetch("/api/audit");
+      const data = await res.json();
+      const container = document.getElementById("audit-container");
+      if (!data.length) return;
+      container.innerHTML = `
+        <table class="audit-table">
+          <thead>
+            <tr>
+              <th>#</th><th>Time</th><th>Trader</th><th>Asset</th>
+              <th>Scheme</th><th>Exchange</th><th>Confidence</th><th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="audit-body"></tbody>
+        </table>`;
+      const tbody = document.getElementById("audit-body");
+      [...data].reverse().forEach(row => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${row.alert_id}</td>
+          <td>${row.timestamp}</td>
+          <td style="color:#00d4ff">${row.trader}</td>
+          <td>${row.asset}</td>
+          <td style="color:#ff4466">${row.scheme}</td>
+          <td>${row.exchange}</td>
+          <td style="color:#00ff99">${row.confidence}</td>
+          <td><span class="status-badge">${row.status}</span></td>`;
+        tbody.appendChild(tr);
+      });
+    } catch(e) {}
+  }
+
+  // ── Demo Attack — fires 6 rapid bursts with dramatic effects ──
+  async function triggerDemoAttack() {
+    const btn    = document.getElementById("demo-btn");
+    const status = document.getElementById("demo-status");
+    const banner = document.getElementById("attack-banner");
+    const flash  = document.getElementById("screen-flash");
+    const panel  = document.getElementById("alerts-panel");
+
+    btn.disabled = true;
+    status.style.display = "inline";
+    banner.style.display = "block";
+
+    // screen flash
+    flash.style.opacity = "0.25";
+    setTimeout(() => { flash.style.opacity = "0"; }, 200);
+
+    // fire 6 attack calls with 400ms spacing
+    for (let i = 0; i < 6; i++) {
+      setTimeout(async () => {
+        try {
+          await fetch("/api/trigger-attack");
+          panel.classList.add("attack-flash");
+          setTimeout(() => panel.classList.remove("attack-flash"), 500);
+          // mini flash on each hit
+          flash.style.opacity = "0.12";
+          setTimeout(() => { flash.style.opacity = "0"; }, 150);
+          await refresh();
+        } catch(e) {}
+      }, i * 500);
+    }
+
+    // cool down after 4 seconds
+    setTimeout(() => {
+      banner.style.display = "none";
+      status.style.display = "none";
+      btn.disabled = false;
+    }, 4000);
+  }
+
+  // ── Export CSV — hits Flask /api/export-audit ──
+  function exportAudit() {
+    window.location.href = "/api/export-audit";
+  }
+
+  // ── Refresh all panels ──
+  async function refresh() {
+    await fetchStats();
+    fetchAlerts();
+    fetchTicks();
+    fetchAgentLog();
+    fetchAudit();
+  }
+
+  refresh();
+  setInterval(refresh, 2000);
+</script>
+</body>
+</html>
